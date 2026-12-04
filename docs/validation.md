@@ -138,3 +138,14 @@ KamiToolKit 初始化、高亮回调、原生窗口、交付控制器、命令�
 API 15 Release 构建 0 警告、0 错误。309 项业务、国服资源、等待超时取消检查与 13 项 UI 生命周期、真实 Toolkit 入口的离线服务调度检查通过。代理提供保持 pending / 失败的公开 CreateAsync，验证调用立即返回未完成 Task，取消不会让解析任务脱离生命周期，解析结束后不进入原生服务及回调，且不捕获调用方 SynchronizationContext。源码边界检查验证 Toolkit 位于 Task.Run，窗口仍位于 Framework.Run，并拒绝旧的外包整个 Toolkit 到 Framework.Run 的模式。
 
 未启动或操作游戏、DR 或其他插件。真实游戏冷启动和热更新验收仍待后续进行。
+
+
+## 0.1.2.3 DR 命令就绪判据
+
+2026-12-04。基于已发布异步 Toolkit 修复版 3bbef1a。协调方回报 DR IsLoaded 为 true 时 /pdr 仍不存在，旧判据会提前放行。本版要求公开 InstalledPlugins 中内部名 DailyRoutines 的 IsLoaded 为 true，且公开 ICommandManager.Commands.Keys 存在按 StringComparer.Ordinal 精确匹配的 /pdr。仅有命令、仅已加载、大小写不同或含有 /pdr 子串均不视为就绪。本版最终等待上限按用户最新要求为 60 秒。
+
+等待使用 Stopwatch 单调计时，剩余等待不足轮询间隔时截短延时，达到截止时间按超时独立继续并输出区别于就绪放行的日志。Boot 使用自身生命周期 CTS，创建时尊重已取消的加载调用，基础 LoadAsync 返回后不继承加载阶段可能仍到期的取消令牌。手动启用继续使用链接令牌并直接初始化。原有后台 Toolkit、CreateAsync<Services>().ConfigureAwait(false)、原生框架线程边界和卸载清理均保留。
+
+API 15 Release 构建 0 警告、0 错误，322 项业务、资源、等待和生命周期检查通过，13 项 UI 生命周期及异步服务线程边界检查通过。虚拟单调时间检查覆盖加载令牌已取消后仍在 59 秒观察到延迟注册、无命令时到 60 秒超时、截止时命令到达的边界以及卸载取消。就绪判据测试包含大小写不敏感容器中的 /PDR，确认仍需精确 /pdr。
+
+本次未操作游戏或执行命令，新的真实冷启动与注册时序仍待后续实机验证。公开接口参考 https://dalamud.dev/api/Dalamud.Plugin.Services/Interfaces/ICommandManager/#commands ，加载超时参考 https://github.com/Dalamud-DailyRoutines/Dalamud/blob/master/Dalamud/Plugin/Internal/Types/LocalPlugin.cs#L258-L268 。

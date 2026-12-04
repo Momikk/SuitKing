@@ -76,9 +76,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
             if (initializationTask is not null)
                 return PluginInterface.Reason == PluginLoadReason.Boot ? Task.CompletedTask : initializationTask;
 
-            initializationCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var token = initializationCancellation.Token;
             var coldStart = PluginInterface.Reason == PluginLoadReason.Boot;
+            initializationCancellation = StartupReadiness.CreateInitializationCancellation(coldStart, cancellationToken);
+            var token = initializationCancellation.Token;
             // Return basic boot loading before observing other plugins. The loader can now finish loading DR.
             initializationTask = Task.Run(() => InitializeNativeAsync(coldStart, token), CancellationToken.None);
             return coldStart ? Task.CompletedTask : initializationTask;
@@ -91,12 +91,14 @@ public sealed class Plugin : IAsyncDalamudPlugin
         {
             if (coldStart)
             {
-                Log.Information("SuitKing basic load complete; waiting up to 60 seconds for DailyRoutines.");
+                Log.Information("SuitKing basic load complete; waiting up to 60 seconds for DailyRoutines and exact /pdr registration.");
                 var released = await StartupReadiness.WaitAsync(
-                    () => PluginInterface.InstalledPlugins.Any(plugin => plugin.InternalName == "DailyRoutines" && plugin.IsLoaded),
+                    () => StartupReadiness.IsDailyRoutinesReady(
+                        PluginInterface.InstalledPlugins.Any(plugin => plugin.InternalName == "DailyRoutines" && plugin.IsLoaded),
+                        CommandManager.Commands.Keys),
                     TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(100), cancellationToken);
                 Log.Information("SuitKing native initialization released: {Reason}.",
-                    released ? "DailyRoutines loaded" : "60-second wait reached; continuing independently");
+                    released ? "DailyRoutines loaded and exact /pdr registered" : "60-second readiness wait reached; continuing independently");
             }
             else
             {

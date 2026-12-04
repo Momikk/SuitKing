@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.1.2.3 — 2026-12-04
+
+· 冷启动等待 DailyRoutines 已加载且 /pdr 已注册后再加载界面，最多等待 60 秒。
+
+### English
+
+· Wait at startup for DailyRoutines to load and register /pdr, for up to 60 seconds.
+
 ## 0.1.2.2 — 2026-12-04
 
 · 修复插件加载时可能卡住游戏的问题，保留 DailyRoutines 最多 60 秒的等待。

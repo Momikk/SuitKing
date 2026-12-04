@@ -1,15 +1,11 @@
 # SuitKing 项目状态
 
-更新日期为 2026-12-04，当前修复版本为 0.1.2.2。
+更新日期为 2026-12-04，当前版本为 0.1.2.3，基于异步 Toolkit 修复版 3bbef1a815a3866fe1edf795b2dc5ff16d3f103c。
 
-已从远端故障版 94c8a952a4623de2d5c8785ea11154da58951cdf 建立修复分支。原 main 的两笔未发布纯回退草案 381abfcb0e3f483d12d9ce1ec549fcb23ed7355c、a44d835b0e1fc891bb3ac5bd801850e3fb9f31af 保存在 backup/emergency-startup-revert-20261204 分支，其 0.1.2.2 草案 ZIP 不用于本次发布。
+冷启动先完成基础加载，再要求 DailyRoutines IsLoaded 与公开命令表的精确 /pdr 同时就绪才提前放行。最终等待上限为 60 秒，超时独立继续，日志区别记录就绪或超时。命令注册表仅用于只读存在性检查。
 
-0.1.2.1 发布后用户回报热更新和冷启动均冻结在界面初始化附近。公开卫月源码的 Create<T>() 会 t.Wait() 等待异步解析，旧版在 Framework.Run 中调用整个 Toolkit 初始化，存在游戏线程等待自身调度的风险。没有动态线程栈，尚不能把这一判断当作实机冻结原因的最终证明。
+Boot 延后任务使用本插件生命周期 CTS，进入启动前尊重已取消的调用，但基础加载完成后不继承加载阶段超时令牌。手动启用保留链接取消行为并直接初始化。0.1.2.2 的后台 Toolkit、异步 CreateAsync、框架线程原生窗口注册和卸载清理均保留。
 
-本次保留基础加载后异步等待 DailyRoutines 的流程，IsLoaded 已就绪立即继续，否则最多等待 60 秒后独立初始化，手动启用直接继续。Toolkit 入口显式由 Task.Run 启动，服务解析使用 await CreateAsync<Services>().ConfigureAwait(false)，框架线程只负责原生回调和窗口操作。取消后等待已开始的解析任务完成再清理，解析失败时跳过依赖未就绪服务的清理，避免释放后仍继续初始化。
+已通过 API 15 Release 构建，0 警告、0 错误。322 项业务及等待检查、13 项 UI 生命周期和服务调度检查通过，合计 335 项。测试覆盖错误放行、精确命令、延迟注册、59 秒与 60 秒截止、加载超时令牌与卸载取消、手动令牌路径。安装包为 dist/SuitKing-0.1.2.3.zip。
 
-已验证 API 15 Release 构建为 0 警告、0 错误，309 项装备、国服资源及启动等待检查通过，13 项原生 UI 生命周期和服务调度检查通过。服务调度检查实际调用打包的 Toolkit 入口，用公开接口代理模拟未完成和失败的异步 DI，验证非阻塞、取消与继续等待解析收尾、ConfigureAwait(false)、失败清理及插件源码的 Task.Run / Framework.Run 边界。发布包为 dist/SuitKing-0.1.2.2.zip。
-
-待验证项为游戏内真实冷启动、热更新、卸载，以及与 DailyRoutines 并发时是否还会冻结。本次仅修改并发布 SuitKing 自己的仓库。统一库链由协调会话集中更新。下一步同步修复包并对照实际启动日志中的 DR 放行原因、后台 Toolkit 启动和原生初始化完成记录。
-
-修复包固定下载地址为 https://raw.githubusercontent.com/Momikk/SuitKing/68367c7f339bdd4b22f29e9903beda806e4138cb/dist/SuitKing-0.1.2.2.zip 。该包所在修复提交为 68367c7f339bdd4b22f29e9903beda806e4138cb，不包含任何纯回退草案提交。
+新的游戏内真实冷启动与命令注册时序仍待实测。本次仅发布 SuitKing 自己的 GitHub 仓库，统一库链交由协调会话更新。应急回退草案仍保存在 backup/emergency-startup-revert-20261204，其历史 ZIP 不用于本次发布。
