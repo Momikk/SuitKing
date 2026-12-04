@@ -127,3 +127,14 @@ API 15 构建零警告零错误，135 项回归与国服数据检查通过。新
 KamiToolKit 初始化、高亮回调、原生窗口、交付控制器、命令、主界面回调、Framework 更新和 IPC 均在放行后初始化。等待仅使用异步延时，原生初始化和取消在 Framework 线程串行。单一初始化任务由锁保护，卸载先取消再异步等待该任务退出，之后移除回调与窗口。随插件打包的 KamiToolKit 增加取消参数，在配置加载完成及原生回调注册前检查取消。
 
 验证范围为 API 15 Release 构建、启动等待测试、既有装备及国服资源测试、原生 UI 生命周期测试和发布 ZIP 校验。没有操作游戏或修改 DailyRoutines、游戏设置。真实冷启动、手动启用及卸载与 DailyRoutines 并发时的表现仍待游戏内验证，不能据此声称已消除兼容问题。可对照 Information 日志中的 basic load complete、native initialization released 和 native initialization complete。
+
+
+## 0.1.2.2 异步服务解析与线程边界
+
+2026-12-04。用户在 0.1.2.1 更新后回报两次冻结，热更新和冷启动日志均停在原生界面初始化附近，其中冷启动 DailyRoutines 已加载。公开土月实现的 Create<T>() 调用 CreateAsync<T>() 后使用 t.Wait()，0.1.2.1 把 Toolkit 的同步前半段放入 Framework.Run，存在框架线程自锁路径。没有动态线程栈，实际冻结的完整根因仍待验证。源码对照 https://github.com/Dalamud-DailyRoutines/Dalamud/blob/master/Dalamud/Plugin/DalamudPluginInterface.cs#L390-L410 。
+
+保留最多 60 秒 DR 等待和手动加载直接初始化，在后台显式启动 Toolkit，内部改用 await pluginInterface.CreateAsync<Services>().ConfigureAwait(false)。取消发生时等待原始解析任务收尾，随后阻止原生回调注册。服务解析失败的 DisposeAsync 不访问尚不可用的原生服务。游戏框架线程只调度已有原生回调及窗口初始化。
+
+API 15 Release 构建 0 警告、0 错误。309 项业务、国服资源、等待超时取消检查与 13 项 UI 生命周期、真实 Toolkit 入口的离线服务调度检查通过。代理提供保持 pending / 失败的公开 CreateAsync，验证调用立即返回未完成 Task，取消不会让解析任务脱离生命周期，解析结束后不进入原生服务及回调，且不捕获调用方 SynchronizationContext。源码边界检查验证 Toolkit 位于 Task.Run，窗口仍位于 Framework.Run，并拒绝旧的外包整个 Toolkit 到 Framework.Run 的模式。
+
+未启动或操作游戏、DR 或其他插件。真实游戏冷启动和热更新验收仍待后续进行。

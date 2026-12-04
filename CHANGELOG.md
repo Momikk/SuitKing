@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.1.2.2 — 2026-12-04
+
+· 修复插件加载时可能卡住游戏的问题，保留 DailyRoutines 最多 60 秒的等待。
+
+### English
+
+· Fix a potential game freeze during plugin loading while retaining the 60-second DailyRoutines wait.
+
 ## 0.1.2.1 — 2026-12-04
 
 · 调整冷启动顺序，等待 DailyRoutines 就绪后加载原生界面，最多等待 60 秒。

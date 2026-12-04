@@ -103,15 +103,15 @@ public sealed class Plugin : IAsyncDalamudPlugin
                 Log.Information("SuitKing native initialization released: manual load ({Reason}).", PluginInterface.Reason);
             }
 
-            // Toolkit initialization itself registers native callbacks, so it belongs behind the gate too.
-            Task? toolkitInitialization = null;
-            await Framework.Run(() =>
+            // Service resolution can require the game thread. Start the toolkit on a worker,
+            // then marshal only native callbacks and window operations through Framework.Run.
+            await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 toolkitStarted = true;
-                toolkitInitialization = KamiToolKitLibrary.InitializeAsync(PluginInterface, cancellationToken: cancellationToken);
-            });
-            await toolkitInitialization!;
+                Log.Information("SuitKing toolkit initialization starting on background thread.");
+                return KamiToolKitLibrary.InitializeAsync(PluginInterface, cancellationToken: cancellationToken);
+            }, CancellationToken.None).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             await Framework.Run(() =>
             {

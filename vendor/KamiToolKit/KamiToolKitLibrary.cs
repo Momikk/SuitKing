@@ -33,6 +33,7 @@ public static class KamiToolKitLibrary
 
     internal static AddonConfigFile? AddonConfigFile;
 
+    private static bool          servicesInitialized;
     private static bool          debugMode;
     private static WindowSystem? debugWindowSystem;
     private static DebugWindow?  debugWindow;
@@ -60,8 +61,11 @@ public static class KamiToolKitLibrary
         DefaultWindowSubtitle = defaultWindowSubtitle;
         PluginInterface       = pluginInterface;
 
-        // Inject non-Experimental Properties
-        PluginInterface.Create<Services>();
+        // Service resolution may need Framework dispatch. Never synchronously wait for it.
+        // Await the original task even on unload so injection cannot outlive resource cleanup.
+        await pluginInterface.CreateAsync<Services>().ConfigureAwait(false);
+        servicesInitialized = true;
+        cancellationToken.ThrowIfCancellationRequested();
         IGameInteropProvider.Get().InitializeFromAttributes(Experimental);
 
         AtkUnitManagerFunctions.Initialize();
@@ -74,7 +78,7 @@ public static class KamiToolKitLibrary
 
         IPluginLog.Get().Info($"KamiToolKit initialized for {PluginInterface.InternalName} Default SubTitle: '{defaultWindowSubtitle}'");
 
-        AddonConfigFile = await LoadAddonConfigFileAsync();
+        AddonConfigFile = await LoadAddonConfigFileAsync().ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();
         await IFramework.Get().Run(() =>
@@ -153,6 +157,7 @@ public static class KamiToolKitLibrary
     /// </summary>
     public static void Dispose()
     {
+        if (!servicesInitialized) return;
         if (!ThreadSafety.IsMainThread)
         {
             IPluginLog.Get().Error("Error, KamiToolKit tried to dispose while not on the main thread. Use DisposeAsync instead.");
@@ -177,7 +182,9 @@ public static class KamiToolKitLibrary
         NativeAddon.DisposeAddons();
         NodeBase.DisposeNodes();
 
-        PluginInterface.RelinquishData(NodeDataShareKey);
+        if (AllocatedNodes is not null) PluginInterface.RelinquishData(NodeDataShareKey);
+        AllocatedNodes = null;
+        servicesInitialized = false;
     }
 
     /// <summary>
@@ -185,6 +192,7 @@ public static class KamiToolKitLibrary
     /// </summary>
     public static async Task DisposeAsync()
     {
+        if (!servicesInitialized) return;
         if (debugMode)
         {
             PluginInterface.UiBuilder.Draw -= debugWindowSystem!.Draw;
@@ -213,7 +221,9 @@ public static class KamiToolKitLibrary
         finally
         {
             NodeBase.RestoreAllNodeVirtualTables();
-            PluginInterface.RelinquishData(NodeDataShareKey);
+            if (AllocatedNodes is not null) PluginInterface.RelinquishData(NodeDataShareKey);
+            AllocatedNodes = null;
+            servicesInitialized = false;
         }
     }
 }

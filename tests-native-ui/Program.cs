@@ -13,6 +13,7 @@ AssemblyLoadContext.Default.Resolving += (_, name) =>
     return File.Exists(path) ? AssemblyLoadContext.Default.LoadFromAssemblyPath(path) : null;
 };
 Run();
+StartupServiceSchedulingTests.RunAsync().GetAwaiter().GetResult();
 
 [MethodImpl(MethodImplOptions.NoInlining)]
 static unsafe void Run()
@@ -49,5 +50,5 @@ static void Check(bool value, string message)
 sealed class TrackingWindow : WindowNode
 {
     internal int Calls;
-    public override void SetTitle(string title, string subtitle = null) => Calls++;
+    public override void SetTitle(string title, string? subtitle = null) => Calls++;
 }

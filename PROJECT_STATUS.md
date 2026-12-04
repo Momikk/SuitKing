@@ -1,13 +1,13 @@
 # SuitKing 项目状态
 
-更新日期为 2026-12-04，当前版本为 0.1.2.1。
+更新日期为 2026-12-04，当前修复版本为 0.1.2.2。
 
-已完成冷启动加载顺序调整。Boot 加载先结束基础加载，在后台通过 Dalamud API 15 的 InstalledPlugins / IsLoaded 观察 DailyRoutines。已加载时立即继续，否则最多等待 60 秒后独立初始化。手动启用保持直接初始化。
+已从远端故障版 94c8a952a4623de2d5c8785ea11154da58951cdf 建立修复分支。原 main 的两笔未发布纯回退草案 381abfcb0e3f483d12d9ce1ec549fcb23ed7355c、a44d835b0e1fc891bb3ac5bd801850e3fb9f31af 保存在 backup/emergency-startup-revert-20261204 分支，其 0.1.2.2 草案 ZIP 不用于本次发布。
 
-KamiToolKit、高亮回调、原生窗口、交付控制器、命令、UI 回调、Framework 更新及 IPC 统一延后。初始化任务只启动一次，卸载时取消等待并等待任务退出，再清理窗口与回调。随插件打包的 KamiToolKit 已增加取消检查，配置读取结束后若已取消便跳过后续原生回调注册。既有游戏及窗口就绪检查保留。
+0.1.2.1 发布后用户回报热更新和冷启动均冻结在界面初始化附近。公开卫月源码的 Create<T>() 会 t.Wait() 等待异步解析，旧版在 Framework.Run 中调用整个 Toolkit 初始化，存在游戏线程等待自身调度的风险。没有动态线程栈，尚不能把这一判断当作实机冻结原因的最终证明。
 
-验证结果为 API 15 Release 构建 0 警告、0 错误，309 项装备、国服资源及启动等待检查通过，4 项原生 UI 生命周期检查通过。启动检查覆盖立即就绪、等待中就绪、截止放行、剩余等待预算以及卸载取消。安装包路径为 dist/SuitKing-0.1.2.1.zip，版本与双语更新说明通过包内核验。
+本次保留基础加载后异步等待 DailyRoutines 的流程，IsLoaded 已就绪立即继续，否则最多等待 60 秒后独立初始化，手动启用直接继续。Toolkit 入口显式由 Task.Run 启动，服务解析使用 await CreateAsync<Services>().ConfigureAwait(false)，框架线程只负责原生回调和窗口操作。取消后等待已开始的解析任务完成再清理，解析失败时跳过依赖未就绪服务的清理，避免释放后仍继续初始化。
 
-游戏内冷启动并发、手动启用和卸载兼容性仍待验证。本次未操作游戏、修改 DailyRoutines 或游戏设置。Information 日志记录 basic load complete、native initialization released 的放行原因和 native initialization complete，可用于后续实机对照。
+已验证 API 15 Release 构建为 0 警告、0 错误，309 项装备、国服资源及启动等待检查通过，13 项原生 UI 生命周期和服务调度检查通过。服务调度检查实际调用打包的 Toolkit 入口，用公开接口代理模拟未完成和失败的异步 DI，验证非阻塞、取消与继续等待解析收尾、ConfigureAwait(false)、失败清理及插件源码的 Task.Run / Framework.Run 边界。发布包为 dist/SuitKing-0.1.2.2.zip。
 
-本次仅向 SuitKing 自己的 GitHub 仓库发布，统一库链 DalamudPlugins 由协调会话集中更新。下一步同步库链并核对实际冷启动日志。
+待验证项为游戏内真实冷启动、热更新、卸载，以及与 DailyRoutines 并发时是否还会冻结。本次仅修改并发布 SuitKing 自己的仓库。统一库链由协调会话集中更新。下一步同步修复包并对照实际启动日志中的 DR 放行原因、后台 Toolkit 启动和原生初始化完成记录。
