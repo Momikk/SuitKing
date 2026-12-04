@@ -23,8 +23,8 @@
     "DownloadCount": 0,
     "LastUpdate": 1796387221,
     "IsTestingExclusive": false,
-    "DownloadLinkInstall": "https://raw.githubusercontent.com/Momikk/SuitKing/main/dist/SuitKing-0.1.2.3.zip",
-    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Momikk/SuitKing/main/dist/SuitKing-0.1.2.3.zip",
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Momikk/SuitKing/47b7c9945bbd67a80b11f65fd112cb999eae052c/dist/SuitKing-0.1.2.3.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Momikk/SuitKing/47b7c9945bbd67a80b11f65fd112cb999eae052c/dist/SuitKing-0.1.2.3.zip",
     "IsHide": false,
     "Changelog": "版本 0.1.2.3\n· 冷启动等待 DailyRoutines 已加载且 /pdr 已注册后再加载界面，最多等待 60 秒。\nEnglish\n· Wait at startup for DailyRoutines to load and register /pdr, for up to 60 seconds."
   }

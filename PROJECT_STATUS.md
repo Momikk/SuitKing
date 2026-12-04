@@ -9,3 +9,5 @@ Boot 延后任务使用本插件生命周期 CTS，进入启动前尊重已取�
 已通过 API 15 Release 构建，0 警告、0 错误。322 项业务及等待检查、13 项 UI 生命周期和服务调度检查通过，合计 335 项。测试覆盖错误放行、精确命令、延迟注册、59 秒与 60 秒截止、加载超时令牌与卸载取消、手动令牌路径。安装包为 dist/SuitKing-0.1.2.3.zip。
 
 新的游戏内真实冷启动与命令注册时序仍待实测。本次仅发布 SuitKing 自己的 GitHub 仓库，统一库链交由协调会话更新。应急回退草案仍保存在 backup/emergency-startup-revert-20261204，其历史 ZIP 不用于本次发布。
+
+固定安装包为 https://raw.githubusercontent.com/Momikk/SuitKing/47b7c9945bbd67a80b11f65fd112cb999eae052c/dist/SuitKing-0.1.2.3.zip 。
