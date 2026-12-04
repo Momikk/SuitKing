@@ -48,12 +48,15 @@ public static class KamiToolKitLibrary
     ///     are used.
     ///     Failure to do so will not result in any direct warnings, but will result in undefined behavior.
     /// </summary>
+    /// <param name="cancellationToken">Cancels deferred callback registration during plugin unload.</param>
     public static async Task InitializeAsync
     (
         IDalamudPluginInterface pluginInterface,
-        string?                 defaultWindowSubtitle = null
+        string?                 defaultWindowSubtitle = null,
+        CancellationToken       cancellationToken = default
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         DefaultWindowSubtitle = defaultWindowSubtitle;
         PluginInterface       = pluginInterface;
 
@@ -73,9 +76,13 @@ public static class KamiToolKitLibrary
 
         AddonConfigFile = await LoadAddonConfigFileAsync();
 
-        await IFramework.Get().Run(NativeAddon.InitializeCloseCallback);
-
-        RegisterDebugHelpers();
+        cancellationToken.ThrowIfCancellationRequested();
+        await IFramework.Get().Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            NativeAddon.InitializeCloseCallback();
+            RegisterDebugHelpers();
+        });
     }
 
     /// <summary>

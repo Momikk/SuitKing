@@ -29,7 +29,11 @@ public sealed class Plugin : IAsyncDalamudPlugin
     [PluginService] internal static IClientState ClientState { get; private set; } = null!;
 
     private NativeMainWindow mainWindow = null!;
-    private readonly NativeEquipmentHighlighter highlighter;
+    private NativeEquipmentHighlighter? highlighter;
+    private readonly object initializationLock = new();
+    private CancellationTokenSource? initializationCancellation;
+    private Task? initializationTask;
+    private bool toolkitStarted;
     private long nextScan;
     private ulong characterId;
     private bool selectionWasOpen;
@@ -62,31 +66,83 @@ public sealed class Plugin : IAsyncDalamudPlugin
         CabinetStore = new CabinetAutoStore(this);
         Quality = new QualityNormalizer(this);
         Creation = new OutfitCreator(this);
-        highlighter = new NativeEquipmentHighlighter(this);
     }
 
-    public async Task LoadAsync(CancellationToken cancellationToken)
+    public Task LoadAsync(CancellationToken cancellationToken)
     {
-        await KamiToolKitLibrary.InitializeAsync(PluginInterface);
-        cancellationToken.ThrowIfCancellationRequested();
-        await Framework.Run(() =>
+        lock (initializationLock)
         {
-            mainWindow = new NativeMainWindow(this)
+            if (isDisposing) return Task.CompletedTask;
+            if (initializationTask is not null)
+                return PluginInterface.Reason == PluginLoadReason.Boot ? Task.CompletedTask : initializationTask;
+
+            initializationCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var token = initializationCancellation.Token;
+            var coldStart = PluginInterface.Reason == PluginLoadReason.Boot;
+            // Return basic boot loading before observing other plugins. The loader can now finish loading DR.
+            initializationTask = Task.Run(() => InitializeNativeAsync(coldStart, token), CancellationToken.None);
+            return coldStart ? Task.CompletedTask : initializationTask;
+        }
+    }
+
+    private async Task InitializeNativeAsync(bool coldStart, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (coldStart)
             {
-                InternalName = "SuitKingNative", Title = "套装之王 SuitKing", Size = new(760, 520),
-            };
-            QualityPreview = new QualityPreviewWindow(this) { Title = "处理品质冲突", InternalName = "SuitKingQualityPreview" };
-            DeliveryPreview = new ExpertDeliveryPreviewWindow(this) { Title = "筹备稀有品", InternalName = "SuitKingDeliveryPreview", Size = new(660, 480) };
-            Delivery = new ExpertDeliveryPreviewController(this);
-            Delivery.Initialize();
-            CommandsAdd(CommandName);
-            CommandsAdd("/sking");
-            PluginInterface.UiBuilder.OpenMainUi += OpenMainUi;
-            Framework.Update += OnFrameworkUpdate;
-            ipc = new SuitKingIpc(this);
-            ipc.Register();
-            Log.Information("SuitKing native UI loaded (API {ApiLevel}).", PluginInterface.Manifest.DalamudApiLevel);
-        });
+                Log.Information("SuitKing basic load complete; waiting up to 60 seconds for DailyRoutines.");
+                var released = await StartupReadiness.WaitAsync(
+                    () => PluginInterface.InstalledPlugins.Any(plugin => plugin.InternalName == "DailyRoutines" && plugin.IsLoaded),
+                    TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(100), cancellationToken);
+                Log.Information("SuitKing native initialization released: {Reason}.",
+                    released ? "DailyRoutines loaded" : "60-second wait reached; continuing independently");
+            }
+            else
+            {
+                Log.Information("SuitKing native initialization released: manual load ({Reason}).", PluginInterface.Reason);
+            }
+
+            // Toolkit initialization itself registers native callbacks, so it belongs behind the gate too.
+            Task? toolkitInitialization = null;
+            await Framework.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                toolkitStarted = true;
+                toolkitInitialization = KamiToolKitLibrary.InitializeAsync(PluginInterface, cancellationToken: cancellationToken);
+            });
+            await toolkitInitialization!;
+            cancellationToken.ThrowIfCancellationRequested();
+            await Framework.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                highlighter = new NativeEquipmentHighlighter(this);
+                mainWindow = new NativeMainWindow(this)
+                {
+                    InternalName = "SuitKingNative", Title = "套装之王 SuitKing", Size = new(760, 520),
+                };
+                QualityPreview = new QualityPreviewWindow(this) { Title = "处理品质冲突", InternalName = "SuitKingQualityPreview" };
+                DeliveryPreview = new ExpertDeliveryPreviewWindow(this) { Title = "筹备稀有品", InternalName = "SuitKingDeliveryPreview", Size = new(660, 480) };
+                Delivery = new ExpertDeliveryPreviewController(this);
+                Delivery.Initialize();
+                CommandsAdd(CommandName);
+                CommandsAdd("/sking");
+                PluginInterface.UiBuilder.OpenMainUi += OpenMainUi;
+                Framework.Update += OnFrameworkUpdate;
+                ipc = new SuitKingIpc(this);
+                ipc.Register();
+                Log.Information("SuitKing native initialization complete (API {ApiLevel}).", PluginInterface.Manifest.DalamudApiLevel);
+            });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            Log.Information("SuitKing native initialization cancelled.");
+            if (!coldStart) throw;
+        }
+        catch (Exception exception) when (coldStart)
+        {
+            Log.Error(exception, "SuitKing deferred native initialization failed; unload the plugin before retrying.");
+        }
     }
 
     private void CommandsAdd(string command) => CommandManager.AddHandler(command,
@@ -94,7 +150,21 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
     public async ValueTask DisposeAsync()
     {
-        isDisposing = true;
+        // Cancellation and native registration share the Framework thread. Awaiting below never blocks it.
+        await Framework.Run(() =>
+        {
+            lock (initializationLock)
+            {
+                isDisposing = true;
+                initializationCancellation?.Cancel();
+            }
+        });
+        if (initializationTask is not null)
+        {
+            try { await initializationTask; }
+            catch (OperationCanceledException) { }
+            catch (Exception exception) { Log.Error(exception, "SuitKing initialization failed before unload."); }
+        }
         await Framework.Run(() =>
         {
             ipc?.Dispose();
@@ -104,7 +174,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             if (Quality.IsRunning) Quality.Stop("插件已禁用。");
             if (Creation.IsRunning) Creation.Stop("插件已禁用。");
             Delivery?.Dispose();
-            highlighter.Dispose();
+            highlighter?.Dispose();
             Framework.Update -= OnFrameworkUpdate;
             PluginInterface.UiBuilder.OpenMainUi -= OpenMainUi;
             CommandManager.RemoveHandler(CommandName);
@@ -113,7 +183,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
         if (mainWindow is not null) await mainWindow.DisposeAsync();
         if (QualityPreview is not null) await QualityPreview.DisposeAsync();
         if (DeliveryPreview is not null) await DeliveryPreview.DisposeAsync();
-        await KamiToolKitLibrary.DisposeAsync();
+        if (toolkitStarted) await KamiToolKitLibrary.DisposeAsync();
+        initializationCancellation?.Dispose();
         Inventory.Clear();
     }
 
@@ -155,7 +226,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             {
                 // Keep Stop available while our quality job temporarily leaves the dresser.
                 if (!qualityTransition) mainWindow.Close();
-                highlighter.Restore();
+                highlighter?.Restore();
             }
             Inventory.Clear();
             nextScan = 0;

@@ -2,6 +2,8 @@ using SuitKing;
 using Lumina;
 using Lumina.Excel.Sheets;
 
+StartupReadinessTests.RunAsync().GetAwaiter().GetResult();
+
 var catalog = new Dictionary<uint, OutfitInfo>
 {
     [10] = new("套装上衣", "套装甲"),

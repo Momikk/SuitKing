@@ -8,6 +8,7 @@
     <DalamudHome Condition="'$(DalamudHome)' == ''">$(APPDATA)/XIVLauncherCN/addon/Hooks/dev</DalamudHome>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../SuitKing/StartupReadiness.cs" Link="StartupReadiness.cs" />
     <Compile Include="../SuitKing/ExpertDeliveryNativeRows.cs" Link="ExpertDeliveryNativeRows.cs" />
     <Compile Include="../SuitKing/ExpertDeliveryTrace.cs" Link="ExpertDeliveryTrace.cs" />
     <Compile Include="../SuitKing/ExpertDeliverySubmitPolicy.cs" Link="ExpertDeliverySubmitPolicy.cs" />

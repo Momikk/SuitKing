@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.1.2.1 — 2026-12-04
+
+· 调整冷启动顺序，等待 DailyRoutines 就绪后加载原生界面，最多等待 60 秒。
+
+### English
+
+· Delay native UI initialization at startup until DailyRoutines is loaded, with a 60-second limit.
+
 ## 0.1.2.0 — 2026-11-17
 
 · 新增插件联动 IPC，支持查看装备与进度、补齐和建立套装、收藏柜收纳、品质转换和筹备稀有品。
