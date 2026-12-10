@@ -2,13 +2,15 @@
   <img src="images/icon.png" alt="套装之王图标" width="128" />
 </p>
 
-# 套装之王 SuitKing
+<h1 align="center">套装之王 SuitKing</h1>
 
-用于整理 FFXIV 幻化套装、把装备存入收藏柜的 Dalamud 插件。
+<p align="center">用于整理 FFXIV 幻化套装、把装备存入收藏柜的 Dalamud 插件。</p>
 
-**当前版本：0.1.2.3**
+<p align="center"><strong>当前版本：0.1.2.3</strong></p>
 
-[查看更新记录](CHANGELOG.md) · [插件联动 IPC](docs/ipc.md)
+<p align="center">
+  <a href="CHANGELOG.md">查看更新记录</a> · <a href="docs/ipc.md">插件联动 IPC</a>
+</p>
 
 ## 当前功能
 
@@ -34,7 +36,7 @@
 
 ## 问题反馈
 
-遇到安装、装备遗漏、位置错误或窗口显示问题，请前往 [GitHub Issues](https://github.com/Momikk/SuitKing/issues) 提交反馈。
+如果你在使用中遇到问题，欢迎到 [GitHub Issues](https://github.com/Momikk/SuitKing/issues) 提交反馈。
 
 ## 项目声明
 
