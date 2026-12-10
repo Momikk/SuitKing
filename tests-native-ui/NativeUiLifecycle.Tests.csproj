@@ -5,6 +5,7 @@
     <DalamudHome>$(APPDATA)/XIVLauncherCN/addon/Hooks/dev</DalamudHome>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="SuitKing"><HintPath>../SuitKing/bin/Release/SuitKing.dll</HintPath></Reference>
     <Reference Include="Dalamud"><HintPath>$(DalamudHome)/Dalamud.dll</HintPath></Reference>
     <Reference Include="SuitKing.KamiToolKit"><HintPath>../vendor/KamiToolKit/bin/Release/SuitKing.KamiToolKit.dll</HintPath></Reference>
     <Reference Include="FFXIVClientStructs"><HintPath>$(DalamudHome)/FFXIVClientStructs.dll</HintPath></Reference>

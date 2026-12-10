@@ -1,7 +1,9 @@
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using Lumina.Data.Parsing.Uld;
 
 namespace SuitKing.Windows;
@@ -14,6 +16,7 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
     private TextButtonNode? createButton;
     private string lastCompletionStatus = "";
     private TabBarNode? tabs;
+    private TabBarRadioButtonNode[] tabButtons = [];
     private ListNode<NativeEquipmentRow, NativeEquipmentRowNode>? list;
     private TextNode? footer;
     private TextNode? cabinetHint;
@@ -33,9 +36,9 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
     {
         selectedState = plugin.IsCabinetOpen ? OutfitStorageState.CanStoreCabinet : OutfitStorageState.CanComplete;
         dirty = true;
-        pendingOpen = !IsOpen;
+        pendingOpen = !IsOpen || IsClosing;
         TickPendingOpen();
-        if (tabs is not null) SelectDefaultTab();
+        if (!IsClosing) SelectDefaultTab();
     }
 
     internal string SelectedCategory => selectedState?.ToString() ?? "All";
@@ -46,8 +49,11 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
         if (index < 0 || plugin.IsCabinetOpen) return false;
         selectedState = Categories[index].State;
         dirty = true;
-        list?.ResetScroll();
-        SelectDefaultTab();
+        if (!IsClosing)
+        {
+            list?.ResetScroll();
+            SelectDefaultTab();
+        }
         return true;
     }
 
@@ -58,21 +64,23 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
         Open();
     }
 
-    public override void Close()
+    public new void Close()
     {
         pendingOpen = false;
-        base.Close();
+        if (IsAllocated) plugin.QualityPreview.Close();
+        if (IsAllocated && !IsClosing) base.Close();
     }
 
     protected override void OnSetup(AtkUnitBase* addon, Span<AtkValue> values)
     {
+        if (WindowNode is WindowNode titleBar) titleBar.CloseButtonNode.OnClick = Close;
         var origin = ContentStartPosition;
         var width = ContentSize.X;
         hideCheckbox = new CheckboxNode
         {
             String = "隐去套装中的物品", IsChecked = plugin.Config.HideGearsetItems,
             Position = origin, Size = new Vector2(160, 24),
-            OnClick = value =>
+            OnChecked = value =>
             {
                 plugin.SetHideGearsetItems(value);
                 dirty = true;
@@ -99,6 +107,7 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
         AddNode(tabs);
         foreach (var (label, state) in Categories)
             tabs.AddTab(label, () => { selectedState = state; dirty = true; list?.ResetScroll(); });
+        tabButtons = tabs.NavigationChildren.OfType<TabBarRadioButtonNode>().ToArray();
         SelectDefaultTab();
 
         header = new ResNode { Position = origin + new Vector2(0, 62), Size = new Vector2(width - 24, 24) };
@@ -116,7 +125,7 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
         }
         list = new ListNode<NativeEquipmentRow, NativeEquipmentRowNode>
         {
-            OptionsList = [], AutoResetScroll = false, ItemSpacing = 0,
+            EnableSelection = false, SelectOnNavigation = false, AutoResetScroll = false, ItemSpacing = 0,
             Position = origin + new Vector2(0, 88), Size = new Vector2(width, ContentSize.Y - 120),
         };
         list.NoResultsTextNode.TextId = 0;
@@ -134,17 +143,16 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
 
     private void SelectDefaultTab()
     {
-        if (tabs is null) return;
-        for (var i = 0; i < tabs.TabButtons.Count; i++)
+        for (var i = 0; i < tabButtons.Length; i++)
         {
-            tabs.TabButtons[i].IsChecked = Categories[i].State == selectedState;
-            tabs.TabButtons[i].IsSelected = Categories[i].State == selectedState;
+            tabButtons[i].IsChecked = Categories[i].State == selectedState;
+            tabButtons[i].IsSelected = Categories[i].State == selectedState;
         }
     }
 
     protected override void OnUpdate(AtkUnitBase* addon)
     {
-        if (!IsOpen || list is null) return;
+        if (!IsOpen || IsClosing || list is null) return;
         var cabinet = plugin.IsCabinetOpen;
         var running = plugin.Completion.IsRunning || plugin.CabinetStore.IsRunning || plugin.Quality.IsRunning || plugin.Creation.IsRunning;
         if (completeButton is not null)
@@ -161,7 +169,7 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
                 && (cabinet ? plugin.IsCabinetStoreOpen : plugin.IsDresserOpen));
             hideCheckbox!.IsVisible = !cabinet;
             if (hideCheckbox.IsChecked != plugin.Config.HideGearsetItems)
-                hideCheckbox.IsChecked = plugin.Config.HideGearsetItems;
+                hideCheckbox.SetValueSilent(plugin.Config.HideGearsetItems);
             hideCheckbox.IsEnabled = !running;
             tabs!.IsVisible = !cabinet;
             qualityButton!.IsVisible = !cabinet;
@@ -207,7 +215,7 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
         {
             var (label, state) = Categories[i];
             var count = equipment.Count(item => Matches(item, state));
-            tabs.TabButtons[i].String = $"{label} {count}";
+            tabButtons[i].String = $"{label} {count}";
         }
         var matches = equipment.Where(item => cabinet || Matches(item, selectedState))
             .OrderBy(item => EquipmentParts.Rank(item.Part)).ThenBy(item => item.Name, StringComparer.Ordinal)
@@ -229,7 +237,7 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
         var contextOpen = plugin.IsDresserOpen || cabinet;
         list.NoResultsTextNode.String = !contextOpen ? "请打开投影台或收藏柜。"
             : Ready ? "这个类别暂时没有装备。" : "等待收纳与过滤数据加载。";
-        if (!list.OptionsList.SequenceEqual(rows)) list.OptionsList = rows;
+        if (!list.Options.SequenceEqual(rows)) list.Options = rows;
         var hidden = hide ? inventory.Equipment.Count(item => item.RegisteredToGearset == true) : 0;
         footer.String = Ready ? $"显示 {matches.Length} 件" + (hide ? $" · 已隐藏 {hidden} 件" : "")
             : contextOpen ? inventory.Status : "请打开投影台或收藏柜。";
@@ -245,6 +253,8 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
 
     private static bool Matches(OutfitEquipment item, OutfitStorageState? state)
         => state is null || (item.Assessment?.State ?? OutfitStorageState.Unknown) == state;
+
+    protected override void OnHide(AtkUnitBase* addon) => plugin.QualityPreview.Close();
 
     protected override void OnFinalize(AtkUnitBase* addon)
     {
@@ -268,6 +278,7 @@ internal sealed unsafe class NativeMainWindow(Plugin plugin) : NativeAddon
         header = null;
         hideCheckbox = null;
         tabs = null;
+        tabButtons = [];
         list = null;
         footer = null;
         lastEquipment = null;

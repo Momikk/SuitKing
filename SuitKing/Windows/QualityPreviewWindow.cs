@@ -1,7 +1,9 @@
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.UI;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 using Lumina.Data.Parsing.Uld;
 using Lumina.Excel.Sheets;
 
@@ -10,15 +12,16 @@ namespace SuitKing.Windows;
 internal sealed unsafe class QualityPreviewWindow(Plugin plugin) : NativeAddon
 {
     private QualityNormalizationPlan? plan;
-    internal QualityNormalizationPlan? Preview => IsOpen ? plan : null;
+    internal QualityNormalizationPlan? Preview => IsOpen && !IsClosing ? plan : null;
     internal string? PreviewId { get; private set; }
 
     internal void ConfirmPreview()
     {
-        var expected = plan;
+        var expected = Preview;
         if (expected is null || PreviewId is null) return;
+        // Invalidate the token before closing. A native hide/finalize must not cancel this accepted plan.
         PreviewId = null;
-        Close();
+        base.Close();
         plugin.Quality.Confirm(expected);
     }
 
@@ -29,11 +32,21 @@ internal sealed unsafe class QualityPreviewWindow(Plugin plugin) : NativeAddon
         Close();
     }
 
-    public override void Close()
+    public new void Close()
     {
-        PreviewId = null;
-        base.Close();
+        InvalidatePreview();
+        if (IsAllocated && !IsClosing) base.Close();
     }
+
+    private void InvalidatePreview()
+    {
+        if (PreviewId is null) return;
+        PreviewId = null;
+        plugin.Quality.Stop("已取消预览。");
+    }
+
+    protected override void OnHide(AtkUnitBase* addon) => InvalidatePreview();
+
     private readonly List<TextNode> labels = [];
     private TextButtonNode? confirm;
     private TextButtonNode? cancel;
@@ -46,10 +59,12 @@ internal sealed unsafe class QualityPreviewWindow(Plugin plugin) : NativeAddon
         // Header, seven-to-fourteen content rows, one compact button row and margins.
         Size = new(520, 92 + (value.PrismCount + 5) * 22);
         Open();
+        if (!IsAllocated) InvalidatePreview();
     }
 
     protected override void OnSetup(AtkUnitBase* addon, Span<AtkValue> values)
     {
+        if (WindowNode is WindowNode titleBar) titleBar.CloseButtonNode.OnClick = Close;
         if (plan == null) return;
         var origin = ContentStartPosition;
         float y = 0;
@@ -58,7 +73,7 @@ internal sealed unsafe class QualityPreviewWindow(Plugin plugin) : NativeAddon
             var node = new TextNode { String = value, Position = origin + new Vector2(0, y),
                 Size = new(ContentSize.X, 22), FontSize = 13, AlignmentType = AlignmentType.Left,
                 TextFlags = TextFlags.Ellipsis, TextTooltip = value };
-            if (warning) node.TextColorID = 17;
+            if (warning) node.TextColor = ColorHelper.GetColor(17);
             labels.Add(node); AddNode(node); y += 22;
         }
         Line(plan.Definition.Name);
@@ -80,7 +95,7 @@ internal sealed unsafe class QualityPreviewWindow(Plugin plugin) : NativeAddon
 
     protected override void OnFinalize(AtkUnitBase* addon)
     {
-        PreviewId = null;
+        InvalidatePreview();
         foreach (var node in labels) node.Dispose();
         labels.Clear(); confirm?.Dispose(); cancel?.Dispose(); confirm = cancel = null; plan = null;
     }

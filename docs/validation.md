@@ -149,3 +149,12 @@ API 15 Release 构建 0 警告、0 错误。309 项业务、国服资源、等�
 API 15 Release 构建 0 警告、0 错误，322 项业务、资源、等待和生命周期检查通过，13 项 UI 生命周期及异步服务线程边界检查通过。虚拟单调时间检查覆盖加载令牌已取消后仍在 59 秒观察到延迟注册、无命令时到 60 秒超时、截止时命令到达的边界以及卸载取消。就绪判据测试包含大小写不敏感容器中的 /PDR，确认仍需精确 /pdr。
 
 本次未操作游戏或执行命令，新的真实冷启动与注册时序仍待后续实机验证。公开接口参考 https://dalamud.dev/api/Dalamud.Plugin.Services/Interfaces/ICommandManager/#commands ，加载超时参考 https://github.com/Dalamud-DailyRoutines/Dalamud/blob/master/Dalamud/Plugin/Internal/Types/LocalPlugin.cs#L258-L268 。
+
+
+## 0.1.3.0 原生界面依赖迁移
+
+2026-12-10。官方 NuGet 3.0.46 的仓库元数据与所取上游源码提交一致。国服 Dalamud API 15 Release 编译通过，0 个错误、2 条 NuGet 漏洞索引不可达警告。322 项业务、国服资源与等待回归通过，34 项窗口和启动检查通过。
+
+窗口检查直接调用新的标题 setter、托管关闭回调和逐帧释放等待，覆盖过渡及 Finalize 缓存、原生窗口析构后复开、X 与 Esc 对应的回调接线、父窗关闭时作废品质授权，以及已批准的品质计划和正在提交的筹备计划不会被自身关闭误取消。线程边界检查覆盖原有 60 秒 DR 就绪逻辑、后台 Toolkit 和框架线程回调。旧补丁的逐项处理见[迁移记录](kamitoolkit-migration.md)。
+
+本次仅做离线验收。游戏内窗口动画、冷启动和热重载，以及装备操作对应的实际回执仍待用户更新后验证。

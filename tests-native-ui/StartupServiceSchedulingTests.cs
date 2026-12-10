@@ -7,56 +7,30 @@ internal static class StartupServiceSchedulingTests
 {
     internal static async Task RunAsync()
     {
-        var failingPlugin = DispatchProxy.Create<IDalamudPluginInterface, PendingServicesProxy>();
-        var failingProxy = (PendingServicesProxy)(object)failingPlugin;
-        var failingInitialization = KamiToolKitLibrary.InitializeAsync(failingPlugin);
-        failingProxy.FailServices();
+        var plugin = DispatchProxy.Create<IDalamudPluginInterface, ToolkitServicesProxy>();
+        var proxy = (ToolkitServicesProxy)(object)plugin;
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
         try
         {
-            await failingInitialization.WaitAsync(TimeSpan.FromSeconds(2));
-            throw new Exception("Failed service injection unexpectedly succeeded");
-        }
-        catch (InvalidOperationException error) when (error.Message == "injected service failure")
-        {
-            Check(failingProxy.ServiceLookups == 0, "Failed async injection does not access native services");
-        }
-        await KamiToolKitLibrary.DisposeAsync();
-        Check(failingProxy.ServiceLookups == 0, "Disposal after failed injection skips unavailable native services");
-
-        var plugin = DispatchProxy.Create<IDalamudPluginInterface, PendingServicesProxy>();
-        var proxy = (PendingServicesProxy)(object)plugin;
-        using var cancellation = new CancellationTokenSource();
-        var context = new RecordingContext();
-        var previous = SynchronizationContext.Current;
-        Task initialization;
-        SynchronizationContext.SetSynchronizationContext(context);
-        try
-        {
-            // Exercise the shipped Toolkit entry point with DI deliberately held pending.
-            initialization = KamiToolKitLibrary.InitializeAsync(plugin, cancellationToken: cancellation.Token);
-        }
-        finally
-        {
-            SynchronizationContext.SetSynchronizationContext(previous);
-        }
-        Check(proxy.AsyncCreateCalls == 1 && !initialization.IsCompleted,
-            "Toolkit returns an incomplete task while public async services are pending");
-        cancellation.Cancel();
-        Check(!initialization.IsCompleted,
-            "Unload retains ownership of the in-flight injection until its task finishes");
-        await Task.Run(proxy.CompleteServices);
-        try
-        {
-            await initialization.WaitAsync(TimeSpan.FromSeconds(2));
+            await KamiToolKitLibrary.InitializeAsync(plugin, cancellationToken: cancelled.Token);
             throw new Exception("Cancelled Toolkit initialization unexpectedly continued");
         }
         catch (OperationCanceledException)
         {
-            Check(proxy.ServiceLookups == 0,
-                "Cancellation after service injection stops before native services or callbacks are accessed");
+            Check(proxy.ServiceLookups == 0, "Pre-cancelled Toolkit startup does not resolve or register native services");
         }
-        Check(context.Posts == 0,
-            "Async service resolution does not capture the caller's synchronization context");
+
+        try
+        {
+            await Task.Run(() => KamiToolKitLibrary.InitializeAsync(plugin)).WaitAsync(TimeSpan.FromSeconds(3));
+            throw new Exception("Missing native service unexpectedly succeeded");
+        }
+        catch (InvalidOperationException error) when (error.Message == ToolkitServicesProxy.ServiceUnavailable)
+        {
+            Check(proxy.ServiceLookups == 1 && proxy.OtherCalls == 0,
+                "Toolkit obtains native services through public GetService without synchronous object creation");
+        }
 
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../.."));
         var source = File.ReadAllText(Path.Combine(root, "SuitKing", "Plugin.cs"));
@@ -64,9 +38,47 @@ internal static class StartupServiceSchedulingTests
             "Plugin explicitly starts Toolkit initialization in Task.Run, outside Framework.Run");
         Check(DispatchContaining(source, "mainWindow = new NativeMainWindow") == "Framework",
             "Native window construction remains inside Framework.Run");
+        Check(AppearsInOrder(source, "if (coldStart)", "StartupReadiness.WaitAsync(", "DailyRoutines",
+            "CommandManager.Commands.Keys", "TimeSpan.FromSeconds(60)", "KamiToolKitLibrary.InitializeAsync("),
+            "Only the cold-start path waits for both DR and command registration within the 60-second budget");
         const string regression = "await Framework.Run(() => { return KamiToolKitLibrary.InitializeAsync(pi); });";
         Check(DispatchContaining(regression, "KamiToolKitLibrary.InitializeAsync(") != "Task",
-            "Thread-boundary regression check rejects wrapping the Toolkit entry point in Framework.Run");
+            "Thread-boundary check rejects wrapping the Toolkit entry point in Framework.Run");
+
+        var shutdown = source[source.IndexOf("public async ValueTask DisposeAsync()", StringComparison.Ordinal)..];
+        Check(AppearsInOrder(shutdown, "initializationCancellation?.Cancel();", "await initializationTask;",
+            "mainWindow?.Close();", "QualityPreview?.Close();", "DeliveryPreview?.Close();",
+            "await mainWindow.DisposeAsync()", "await QualityPreview.DisposeAsync()",
+            "await DeliveryPreview.DisposeAsync()", "await KamiToolKitLibrary.DisposeAsync()")
+            && DispatchContaining(shutdown, "mainWindow?.Close();") == "Framework",
+            "Plugin unload cancels startup, requests native closes on Framework, and awaits all three releases before Toolkit disposal");
+
+        var toolkit = File.ReadAllText(Path.Combine(root, "vendor", "KamiToolKit", "KamiToolKitLibrary.cs"));
+        Check(AppearsInOrder(toolkit, "await LoadAddonConfigFileAsync()", "IFramework.Get().Run(",
+            "cancellationToken.ThrowIfCancellationRequested();", "NativeAddon.InitializeCloseCallback();"),
+            "Toolkit dispatches the native callback after config I/O and rechecks cancellation on the framework thread");
+        var addonRoot = Path.Combine(root, "vendor", "KamiToolKit", "Core", "Primitives", "NativeAddon");
+        var callbacks = File.ReadAllText(Path.Combine(addonRoot, "NativeAddon.VirtualTable.cs"));
+        Check(AppearsInOrder(callbacks, "private void Finalizer(", "isFinalized = true", "OnFinalize(addon)")
+            && AppearsInOrder(callbacks, "private AtkEventListener* Destructor(", "originalVirtualTable->Dtor(addon, flags)", "WindowNode = null;"),
+            "Native Finalize guards stale titles before managed cleanup and Dtor discards the old WindowNode");
+        var closing = File.ReadAllText(Path.Combine(addonRoot, "NativeAddon.Functions.cs"));
+        var closeAsync = closing[closing.IndexOf("public Task CloseAsync(", StringComparison.Ordinal)..];
+        Check(AppearsInOrder(closeAsync, "CloseAndWaitForReleaseAsync(", "framework.Run(Close)",
+            "framework.Run(", "framework.DelayTicks(1)"),
+            "Production CloseAsync wires framework-dispatched close, release observation, and frame yielding");
+    }
+
+    private static bool AppearsInOrder(string source, params string[] fragments)
+    {
+        var start = 0;
+        foreach (var fragment in fragments)
+        {
+            var match = source.IndexOf(fragment, start, StringComparison.Ordinal);
+            if (match < 0) return false;
+            start = match + fragment.Length;
+        }
+        return true;
     }
 
     private static string? DispatchContaining(string source, string target)
@@ -92,48 +104,22 @@ internal static class StartupServiceSchedulingTests
         if (!value) throw new Exception(message);
         Console.WriteLine("PASS: " + message);
     }
-
-    private sealed class RecordingContext : SynchronizationContext
-    {
-        internal int Posts;
-        public override void Post(SendOrPostCallback callback, object? state)
-        {
-            Interlocked.Increment(ref Posts);
-            ThreadPool.QueueUserWorkItem(_ => callback(state));
-        }
-    }
 }
 
-public class PendingServicesProxy : DispatchProxy
+public class ToolkitServicesProxy : DispatchProxy
 {
-    internal int AsyncCreateCalls;
+    internal const string ServiceUnavailable = "test native service unavailable";
     internal int ServiceLookups;
-    private object? completion;
-    private Type? serviceType;
+    internal int OtherCalls;
 
     protected override object? Invoke(MethodInfo? method, object?[]? arguments)
     {
-        if (method!.Name == "CreateAsync")
+        if (method?.Name == "GetService")
         {
-            AsyncCreateCalls++;
-            serviceType = method.GetGenericArguments()[0];
-            var type = typeof(TaskCompletionSource<>).MakeGenericType(serviceType);
-            completion = Activator.CreateInstance(type, TaskCreationOptions.RunContinuationsAsynchronously)!;
-            return type.GetProperty("Task")!.GetValue(completion);
+            ServiceLookups++;
+            throw new InvalidOperationException(ServiceUnavailable);
         }
-        if (method.Name == "GetService") ServiceLookups++;
-        throw new InvalidOperationException("Unexpected synchronous/native access in startup test: " + method.Name);
-    }
-
-    internal void FailServices()
-    {
-        completion!.GetType().GetMethod("SetException", [typeof(Exception)])!
-            .Invoke(completion, [new InvalidOperationException("injected service failure")]);
-    }
-
-    internal void CompleteServices()
-    {
-        var service = Activator.CreateInstance(serviceType!, nonPublic: true);
-        completion!.GetType().GetMethod("SetResult")!.Invoke(completion, [service]);
+        OtherCalls++;
+        throw new InvalidOperationException("Unexpected service call in Toolkit startup test: " + method?.Name);
     }
 }

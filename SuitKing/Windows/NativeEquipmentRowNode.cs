@@ -1,7 +1,8 @@
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Interfaces;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Interfaces;
+using KamiToolKit.UI;
+using KamiToolKit.UI.Nodes;
 using Lumina.Data.Parsing.Uld;
 
 namespace SuitKing.Windows;
@@ -66,6 +67,7 @@ internal sealed class NativeEquipmentRowNode : ListItemNode<NativeEquipmentRow>,
 
     protected override void SetNodeData(NativeEquipmentRow row)
     {
+        ShowClickableCursor = false;
         var item = row.Equipment;
         var isGroup = item is null;
         group.IsVisible = isGroup;
@@ -76,6 +78,7 @@ internal sealed class NativeEquipmentRowNode : ListItemNode<NativeEquipmentRow>,
             group.String = row.Group ?? "";
             TextTooltip = "";
             EnableHighlight = false;
+            IsHovered = false;
             return;
         }
         EnableHighlight = true;
@@ -90,11 +93,11 @@ internal sealed class NativeEquipmentRowNode : ListItemNode<NativeEquipmentRow>,
             OutfitStorageState.QualityConflict => "品质冲突", OutfitStorageState.CanStoreCabinet => "可存收藏柜", OutfitStorageState.NotCreated => "未建立", _ => "待确认",
         };
         // Use game theme colours so labels remain legible with the light and dark native skins.
-        cells[3].TextColorID = state switch
+        cells[3].TextColor = ColorHelper.GetColor(state switch
         {
             OutfitStorageState.Saved => 43, OutfitStorageState.CanComplete => 31,
             OutfitStorageState.QualityConflict => 17, OutfitStorageState.CanStoreCabinet => 31, OutfitStorageState.NotCreated => 37, _ => 8,
-        };
+        });
         TextTooltip = $"{item.Name}\n{item.SetNames}\n{item.Location} · 第 {item.Slot} 格 · {(item.HighQuality ? "HQ" : "NQ")}\n{item.Assessment?.Details ?? "等待套装数据。"}";
     }
 }

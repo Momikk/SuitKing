@@ -3,7 +3,7 @@ using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Nodes;
+using KamiToolKit.UI.Nodes.Components;
 
 namespace SuitKing;
 
@@ -75,7 +75,11 @@ internal sealed unsafe class ExpertDeliveryPreviewController(Plugin plugin) : ID
                         OnClick = () => { if (Submission.IsRunning) Submission.Stop("已停止；已确认的提交仍可能完成。"); else plugin.DeliveryPreview.Present(); } };
                     try { button.AttachNode(addon); } catch { button.Dispose(); button = null; throw; }
                 }
-                if (!NativeDialogOpen) plugin.DeliveryPreview.RestoreAfterSubmission();
+                if (!NativeDialogOpen)
+                {
+                    plugin.DeliveryPreview.RestoreAfterSubmission();
+                    plugin.DeliveryPreview.TickPendingOpen();
+                }
                 if (button != null) { button.String=Submission.IsRunning ? "停止提交" : "筹备预览";
                     button.TextTooltip=Submission.IsRunning ? Submission.Status : "输入停止品级，先生成预览，再提交换取军票，固定排除职业配装。"; button.Position = new(400, 38); button.IsVisible = true; }
             }

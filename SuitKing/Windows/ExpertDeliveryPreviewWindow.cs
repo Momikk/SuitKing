@@ -1,8 +1,10 @@
 using System.Numerics;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.BaseTypes;
-using KamiToolKit.Interfaces;
-using KamiToolKit.Nodes;
+using KamiToolKit.Core.Primitives;
+using KamiToolKit.Core.Interfaces;
+using KamiToolKit.UI.Nodes;
+using KamiToolKit.UI.Nodes.Components;
+using KamiToolKit.UI.Nodes.Layout;
 using Lumina.Data.Parsing.Uld;
 
 namespace SuitKing.Windows;
@@ -15,15 +17,15 @@ internal sealed unsafe class ExpertDeliveryPreviewWindow(Plugin plugin) : Native
     private ExpertDeliveryPreviewPlan? approved;
     private ulong previewCharacter;
     internal string? PreviewId { get; private set; }
-    internal ExpertDeliveryPreviewPlan? Preview => IsOpen && previewCharacter == Plugin.Player.ContentId ? approved : null;
-    internal bool CanShowPlan => IsOpen && summary != null;
+    internal ExpertDeliveryPreviewPlan? Preview => IsOpen && !IsClosing && previewCharacter == Plugin.Player.ContentId ? approved : null;
+    internal bool CanShowPlan => IsOpen && !IsClosing && summary != null;
     internal string PreviewStatus { get; private set; } = "";
     internal int PreviewStopLevel { get; private set; }
 
     internal void SetStopLevel(int value)
     {
         lastLevel = value;
-        if (level != null && level.Value != value) level.Value = value;
+        if (!IsClosing && level != null && level.Value != value) level.SetValueSilent(value);
     }
 
     internal void ConfirmPreview()
@@ -34,25 +36,65 @@ internal sealed unsafe class ExpertDeliveryPreviewWindow(Plugin plugin) : Native
         plugin.Delivery.Submission.Start(PreviewStopLevel, plan);
     }
 
-    public override void Close()
+    public new void Close()
+    {
+        pendingOpen = false;
+        if (IsAllocated) OnPreviewClosing();
+        else CancelPreviewRequest();
+        if (IsAllocated && !IsClosing) base.Close();
+    }
+
+    private void CancelPreviewRequest()
     {
         PreviewId = null;
         approved = null;
         plugin.Delivery.CancelPending();
-        base.Close();
     }
+
+    private void OnPreviewClosing()
+    {
+        if (closingHandled) return;
+        closingHandled = true;
+        CancelPreviewRequest();
+        if (!submissionClose) plugin.Delivery.Submission.Stop("预览窗口已关闭。");
+    }
+
+    protected override void OnHide(AtkUnitBase* addon) => OnPreviewClosing();
+
     private TextNode? summary;
     private TextNode? stop;
     private ListNode<ExpertDeliveryCandidate, ExpertDeliveryPreviewRow>? list;
     private readonly List<TextNode> labels = [];
     private int lastLevel = 660;
+    private bool pendingOpen;
+    private bool closingHandled;
     private bool submissionClose;
     private bool restoreAfterSubmission;
     private string? completionStatus;
-    internal void Present() { if (!IsAllocated && !plugin.Delivery.Submission.IsRunning) Open(); }
+    internal void Present()
+    {
+        if (plugin.Delivery.Submission.IsRunning || (IsOpen && !IsClosing)) return;
+        // Finish the previous allocation's cancellation before a new IPC request can queue its preview.
+        if (IsClosing) OnPreviewClosing();
+        pendingOpen = true;
+        TickPendingOpen();
+    }
+
+    internal void TickPendingOpen()
+    {
+        if (!pendingOpen || IsAllocated || plugin.Delivery.Submission.IsRunning) return;
+        pendingOpen = false;
+        Open();
+    }
     // The live CN client defers its reward page while this custom addon remains allocated.
     // Release it before selecting equipment; retain Stop on the native supply window.
-    internal void SuspendForSubmission() { submissionClose=true; restoreAfterSubmission=true; completionStatus=null; Close(); }
+    internal void SuspendForSubmission()
+    {
+        submissionClose = true;
+        restoreAfterSubmission = true;
+        completionStatus = null;
+        Close();
+    }
     internal void RestoreAfterSubmission()
     {
         if (!restoreAfterSubmission || IsAllocated || plugin.Delivery.Submission.IsRunning) return;
@@ -62,6 +104,8 @@ internal sealed unsafe class ExpertDeliveryPreviewWindow(Plugin plugin) : Native
     internal void CancelRestore() { restoreAfterSubmission=false; completionStatus=null; }
     protected override void OnSetup(AtkUnitBase* addon, Span<AtkValue> values)
     {
+        if (WindowNode is WindowNode titleBar) titleBar.CloseButtonNode.OnClick = Close;
+        closingHandled = false;
         var origin = ContentStartPosition;
         void Label(string value, float y)
         {
@@ -75,7 +119,7 @@ internal sealed unsafe class ExpertDeliveryPreviewWindow(Plugin plugin) : Native
         level.OnValueUpdate = value => { lastLevel = value; plugin.Delivery.CancelPending(); SetStatus("品级已改变，请重新生成预览。"); };
         AddNode(level);
         preview = new TextButtonNode { String = "生成预览", Position = origin + new Vector2(378,26), Size = new(112,28),
-            OnClick = () => plugin.Delivery.Request(level.Value) };
+            OnClick = () => { if (!IsClosing) plugin.Delivery.Request(level.Value); } };
         AddNode(preview);
         submit = new TextButtonNode { String = "提交", Position = origin + new Vector2(502,26), Size = new(100,28),
             IsEnabled = false, TextTooltip = "将预览中的装备逐件换取军票；装备会被消耗，再次点击停止。",
@@ -93,7 +137,7 @@ internal sealed unsafe class ExpertDeliveryPreviewWindow(Plugin plugin) : Native
             labels.Add(node); AddNode(node);
         }
         list = new ListNode<ExpertDeliveryCandidate, ExpertDeliveryPreviewRow> { Position = origin + new Vector2(0,116),
-            Size = new(ContentSize.X,ContentSize.Y-186), ItemSpacing = 0, OptionsList = [] };
+            Size = new(ContentSize.X,ContentSize.Y-186), EnableSelection = false, SelectOnNavigation = false, ItemSpacing = 0 };
         list.NoResultsTextNode.TextId = 0; list.NoResultsTextNode.String = "输入停止品级，点击生成预览。";
         AddNode(list);
         stop = new TextNode { Position = origin + new Vector2(0,ContentSize.Y-60), Size = new(ContentSize.X,24),
@@ -108,27 +152,28 @@ internal sealed unsafe class ExpertDeliveryPreviewWindow(Plugin plugin) : Native
         PreviewStatus = value;
         PreviewId = null;
         approved = null;
-        if (!IsAllocated || summary == null) return;
+        if (!IsAllocated || IsClosing || summary == null) return;
         summary.String = value;
         if (submit != null) submit.IsEnabled = false;
-        if (list != null) { list.OptionsList = []; list.NoResultsTextNode.String = value; }
+        if (list != null) { list.Options = []; list.NoResultsTextNode.String = value; }
         if (stop != null) stop.String = "";
     }
     internal void ShowPlan(ExpertDeliveryPreviewPlan value, int stopLevel)
     {
-        if (!IsAllocated || list == null || summary == null || stop == null) return;
+        if (!CanShowPlan || list == null || summary == null || stop == null) return;
         approved = value;
         PreviewStopLevel = stopLevel;
         previewCharacter = Plugin.Player.ContentId;
         PreviewId = Guid.NewGuid().ToString("N");
         PreviewStatus = "";
-        list.OptionsList = value.Items.ToList();
+        list.Options = value.Items.ToList();
         list.NoResultsTextNode.String = "没有拟提交的装备。";
         summary.String = $"拟提交 {value.Items.Count} 件 · 预计获得 {value.Items.Sum(item => (long)item.SealReward):N0} 军票 · 预计余额 {value.SealsAfter:N0}";
         stop.String = value.StopReason; stop.TextTooltip = value.StopReason;
     }
     protected override void OnUpdate(AtkUnitBase* addon)
     {
+        if (IsClosing) return;
         var running = plugin.Delivery.Submission.IsRunning;
         if (level != null) level.IsEnabled = !running;
         if (preview != null) preview.IsEnabled = !running;
@@ -143,11 +188,8 @@ internal sealed unsafe class ExpertDeliveryPreviewWindow(Plugin plugin) : Native
     }
     protected override void OnFinalize(AtkUnitBase* addon)
     {
-        if (!submissionClose) plugin.Delivery.Submission.Stop("预览窗口已关闭。");
-        submissionClose=false;
-        PreviewId = null;
-        plugin.Delivery.CancelPending();
-        approved = null;
+        OnPreviewClosing();
+        submissionClose = false;
         foreach (var node in labels) node.Dispose(); labels.Clear();
         level?.Dispose(); preview?.Dispose(); submit?.Dispose(); submit = null; summary?.Dispose(); stop?.Dispose(); list?.Dispose();
         level = null; preview = null; summary = stop = null; list = null;
@@ -179,6 +221,7 @@ internal sealed class ExpertDeliveryPreviewRow : ListItemNode<ExpertDeliveryCand
     }
     protected override void SetNodeData(ExpertDeliveryCandidate data)
     {
+        ShowClickableCursor = false;
         name.String = data.Name + (data.Key.HighQuality ? "（HQ）" : ""); level.String = data.ItemLevel.ToString();
         reward.String = data.SealReward.ToString(); location.String = data.Location;
         TextTooltip = $"{data.Name} · 品级 {data.ItemLevel} · {data.SealReward} 军票 · {data.Location}";

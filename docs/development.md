@@ -8,6 +8,10 @@
 
 构建脚本优先查找 XIVLauncherCN，再查找 XIVLauncher。可通过 `DALAMUD_HOME` 指定开发程序集目录。生成的 DLL 与 manifest 在 `SuitKing/bin/Release/`，SDK 安装包在 `SuitKing/bin/Release/SuitKing/latest.zip`。不要分发 Dalamud 自带程序集。
 
+## KamiToolKit
+
+当前使用 [KamiToolKit 3.0.46（NuGet）](https://www.nuget.org/packages/KamiToolKit/3.0.46)，固定到[官方发布任务](https://github.com/MidoriKami/KamiToolKit/actions/runs/48471135741/job/148895350543)对应的源码提交 `282fd169e444337a252e20e77dc54649165d866a`。仓库从该份源码面向国服 API 15 独立构建 `SuitKing.KamiToolKit.dll`。发布 ZIP 同时包含主 DLL、依赖清单、依赖 DLL、原生 PNG 资源和 `licenses/KamiToolKit-AGPL-3.0.txt`。本地适配见[迁移记录](kamitoolkit-migration.md)。
+
 ## 回归检查
 
 运行跨分页汇总、重复副本、品质、武器分类、缺失与移除场景：
@@ -52,7 +56,7 @@ dotnet run --project tests/SuitKing.Tests.csproj -c Release -- '你的国服目�
 
 主窗口为独立 NativeAddon，不向游戏投影台插入整张列表。通过 KamiToolKit 的原生 TabBarNode、CheckboxNode、ListNode 和 IconImageNode 构建；只创建可见行的节点并随滚动复用。窗口行高 28，图标 24，列宽固定布局，长名称使用原生 Ellipsis，完整内容放在提示中。使用 IAsyncDalamudPlugin，初始化等待工具库就绪，卸载先注销事件，再等待原生窗口关闭，最后释放工具库。窗口关闭动画完成前的重开请求延后处理。
 
-工具库源码固定在 vendor/KamiToolKit，出处与本地适配见 THIRD-PARTY-NOTICES.md。安装包须同时包含 SuitKing.KamiToolKit.dll、Assets 及 licenses/KamiToolKit-MIT.txt，不能只替换主 DLL。现有 ImGui 主窗口已移除。
+0.1.0.9 的历史安装包使用 MIT 授权快照，包含 SuitKing.KamiToolKit.dll、Assets 和 licenses/KamiToolKit-MIT.txt。当前安装包要求见上文。该版本移除了 ImGui 主窗口。
 
 验收原生窗口的左侧勾选框、默认可补齐、四种分类和待确认、部位分组、24 px 图标、滚动和悬停；使用浅色/深色皮肤及不同缩放，重复开关投影台，点击关闭后用 /sking 重开，禁用/启用插件，确认无残留窗口。每秒自动刷新不应跳回列表顶部；切换分类应回到顶部。保留既有原生名称高亮检查。
 

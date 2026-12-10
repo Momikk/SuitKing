@@ -178,14 +178,18 @@ public sealed class Plugin : IAsyncDalamudPlugin
             Delivery?.Dispose();
             highlighter?.Dispose();
             Framework.Update -= OnFrameworkUpdate;
+            mainWindow?.Close();
+            QualityPreview?.Close();
+            DeliveryPreview?.Close();
             PluginInterface.UiBuilder.OpenMainUi -= OpenMainUi;
             CommandManager.RemoveHandler(CommandName);
             CommandManager.RemoveHandler("/sking");
         });
-        if (mainWindow is not null) await mainWindow.DisposeAsync();
-        if (QualityPreview is not null) await QualityPreview.DisposeAsync();
-        if (DeliveryPreview is not null) await DeliveryPreview.DisposeAsync();
-        if (toolkitStarted) await KamiToolKitLibrary.DisposeAsync();
+        // NativeAddon.DisposeAsync checks the retained native allocation each frame until teardown.
+        if (mainWindow is not null) await mainWindow.DisposeAsync().ConfigureAwait(false);
+        if (QualityPreview is not null) await QualityPreview.DisposeAsync().ConfigureAwait(false);
+        if (DeliveryPreview is not null) await DeliveryPreview.DisposeAsync().ConfigureAwait(false);
+        if (toolkitStarted) await KamiToolKitLibrary.DisposeAsync().ConfigureAwait(false);
         initializationCancellation?.Dispose();
         Inventory.Clear();
     }
@@ -273,7 +277,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     internal void SaveConfiguration() => PluginInterface.SavePluginConfig(Config);
     private void OnCommand(string command, string args) => QueueWindowAction(window =>
     {
-        if (window.IsOpen) window.Close();
+        if (window.IsOpen && !window.IsClosing) window.Close();
         else window.OpenOnCompletable();
     });
 

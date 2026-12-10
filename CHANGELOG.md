@@ -1,5 +1,15 @@
 # 更新记录
 
+## 0.1.3.0 — 2026-12-10
+
+· 更新原生界面组件。<br>
+· 改善窗口反复开关和插件热重载时的稳定性。
+
+### English
+
+· Update the native interface components.<br>
+· Improve stability when reopening windows or reloading the plugin.
+
 ## 0.1.2.3 — 2026-12-04
 
 · 启动时等 Daily Routines 就绪再加载界面

@@ -6,7 +6,7 @@
 
 <p align="center">A Dalamud plugin for FFXIV that helps you organize outfit glamours and store gear in the armoire.</p>
 
-<p align="center"><strong>Current version: 0.1.2.3</strong></p>
+<p align="center"><strong>Current version: 0.1.3.0</strong></p>
 
 <p align="center">
   <a href="CHANGELOG.md">Changelog</a> · <a href="docs/ipc.md">Plugin IPC</a> · <a href="README.md">中文 README</a>
@@ -46,4 +46,4 @@ Copyright (C) 2026 Momikk.
 
 This project is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0-only)**. See [LICENSE](LICENSE) for the full terms.
 
-The native UI uses the MIT-licensed KamiToolKit. See the [third-party notices](THIRD-PARTY-NOTICES.md) for copyright and modification details.
+See the [third-party notices](THIRD-PARTY-NOTICES.md) for the native interface library’s license and local modifications.
