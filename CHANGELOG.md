@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.1.3.1 — 2026-12-11
+
+· 修复筹备稀有品预览将可提交装备误判为不可提交的问题。
+
+### English
+
+· Fix Expert Delivery previews incorrectly rejecting eligible gear.
+
 ## 0.1.3.0 — 2026-12-10
 
 · 更新原生界面组件。<br>

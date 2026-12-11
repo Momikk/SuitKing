@@ -14,6 +14,7 @@ internal sealed unsafe class ExpertDeliveryPreviewReader
     internal long Held { get; private set; }
     internal long Maximum { get; private set; }
     internal void Reset() => gate.Clear();
+
     internal bool TryRead(int stopLevel, out ExpertDeliveryPreviewPlan? plan)
     {
         plan = null;
@@ -38,6 +39,7 @@ internal sealed unsafe class ExpertDeliveryPreviewReader
             throw new InvalidOperationException("无法读取军票余额，未生成清单。");
         Held = held; Maximum = maximum;
         var rows = new List<ExpertDeliveryCandidate>();
+        var nativeItems = (ExpertDeliveryNativeRows.Item*)agent->ItemArray;
         var sheet = Plugin.Data.GetExcelSheet<Item>();
         for (var index = 0; index < agent->NumItems; index++)
         {
@@ -59,7 +61,7 @@ internal sealed unsafe class ExpertDeliveryPreviewReader
                 throw new InvalidOperationException("无法读取装备品级，未生成清单。");
             rows.Add(new(new(item->ItemId, (uint)native.Inventory, native.Slot, hq), data.Name.ExtractText(),
                 data.LevelItem.RowId, native.SealReward, location + $"·{native.Slot + 1}", data.Icon,
-                Available: native.TurnInAvailable != 0));
+                Available: nativeItems[index].IsTurnInAvailable));
         }
         plan = ExpertDeliveryPreviewPlan.Build(rows, stopLevel, held, maximum);
         return true;

@@ -373,7 +373,7 @@ internal sealed unsafe class ExpertDeliverySubmitter(Plugin plugin)
             {
                 var row=agent->ItemArray[i];
                 if (current==null || row.Inventory!=(InventoryType)current.Key.Container || row.Slot!=current.Key.Slot) continue;
-                matches.Add($"array={i}, position={row.Position}, rawId={row.ItemId}, reward={row.SealReward}, available={row.TurnInAvailable}");
+                matches.Add($"array={i}, position={row.Position}, rawId={row.ItemId}, reward={row.SealReward}, available={((ExpertDeliveryNativeRows.Item*)agent->ItemArray)[i].IsTurnInAvailable}");
             }
             trace.Emit("AgentTarget",$"addon={agent->AddonId}, tab={agent->SelectedTab}, count={agent->NumItems}, target={Describe(current)}, matches=[{string.Join("; ",matches)}]");
         }

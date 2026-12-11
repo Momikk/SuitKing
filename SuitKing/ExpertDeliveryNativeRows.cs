@@ -28,6 +28,8 @@ internal static unsafe class ExpertDeliveryNativeRows
         [FieldOffset(0x99)] internal byte Tab;
         [FieldOffset(0x9B)] internal byte Excluded;
         [FieldOffset(0x9D)] internal byte InGearset;
+        // The CN SDK's TurnInAvailable is at 0x9E. The native row projection tests 0x9B.
+        internal readonly bool IsTurnInAvailable => Excluded == 0;
         internal readonly ExpertDeliveryRowIdentity Identity => new(ItemId,Container,Slot);
     }
     internal static ExpertDeliveryRowIdentity[]? Read(void* address)
@@ -43,7 +45,7 @@ internal static unsafe class ExpertDeliveryNativeRows
             var index=agent->SortedIndices[i];
             if (index<0 || index>=agent->Count || !seen.Add(index)) return null;
             ref var item=ref agent->Items[index];
-            if (item.Tab!=2 || item.Excluded!=0 || item.Possessed==0) continue;
+            if (item.Tab!=2 || !item.IsTurnInAvailable || item.Possessed==0) continue;
             if (agent->Filter==1 && item.InGearset!=0) continue;
             if (agent->Filter==2 && IsArmoury(item.Container)) continue;
             rows.Add(item.Identity);

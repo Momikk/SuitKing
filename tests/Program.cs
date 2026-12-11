@@ -573,6 +573,35 @@ unsafe
     var claw=new ExpertDeliveryCandidate(new(34156,1,28,false),"异怪爪",520,1761,"物品栏");
     Check(ExpertDeliverySubmitPolicy.SelectSource(claw,claw,captured).RowIndex==0,
         "Captured step-ten regression selects claw row zero, not stale addon row one pointing to imperial pants");
+    // The CN SDK labels 0x9E TurnInAvailable, but the verified native selection filter
+    // uses the independent exclusion field at 0x9B.
+    var later = claw with { Key = new(34670, 3205, 8, false), Name = "次选装备", ItemLevel = 530 };
+
+    ((byte*)&records[1])[0x9E] = 0;
+    ((byte*)&records[2])[0x9E] = 2;
+    var coldClaw = claw with { Available = records[1].IsTurnInAvailable };
+    var warmLater = later with { Available = records[2].IsTurnInAvailable };
+    var coldPreview = ExpertDeliveryPreviewPlan.Build([warmLater, coldClaw], 660, 0, 90_000);
+    Check(coldPreview.Items.SequenceEqual([claw, later]) && coldPreview.SealsAfter == claw.SealReward + later.SealReward
+        && coldPreview.StopReason == "已到清单末尾。",
+        "A zero SDK availability byte cannot truncate the cold preview when native exclusion is clear");
+    Check(ExpertDeliverySubmitPolicy.SelectSource(coldClaw, coldClaw, ExpertDeliveryNativeRows.Read(&nativeAgent)!).RowIndex == 0,
+        "Cold 0x9E zero does not displace the projected native source row");
+
+    ((byte*)&records[1])[0x9E] = 2;
+    ((byte*)&records[2])[0x9E] = 0;
+    records[1].Excluded = 1;
+    var excludedClaw = claw with { Available = records[1].IsTurnInAvailable };
+    var coldLater = later with { Available = records[2].IsTurnInAvailable };
+    var excludedPreview = ExpertDeliveryPreviewPlan.Build([coldLater, excludedClaw], 660, 0, 90_000);
+    Check(!excludedClaw.Available && coldLater.Available && excludedPreview.Items.Count == 0
+        && excludedPreview.SealsAfter == 0 && excludedPreview.StopReason == "「异怪爪」当前不可提交，停止。",
+        "A true native exclusion still fails closed before a later item despite a nonzero SDK availability byte");
+    var excludedRows = ExpertDeliveryNativeRows.Read(&nativeAgent)!;
+    Check(excludedRows.SequenceEqual([new ExpertDeliveryRowIdentity(34670, 3205, 8)])
+        && SourceSelectionRejected(coldClaw, excludedClaw, excludedRows),
+        "A newly excluded source disappears from native row numbering and blocks the approved target");
+    records[1].Excluded = 0;
     Check(ExpertDeliveryNativeRows.StillMatches(&nativeAgent,captured),"An unchanged complete projection is safe to dispatch");
     sorted[2]=2; sorted[4]=1;
     Check(!ExpertDeliveryNativeRows.StillMatches(&nativeAgent,captured),"Sorting changed before dispatch invalidates the entire projection");

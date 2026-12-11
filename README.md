@@ -6,7 +6,7 @@
 
 <p align="center">用于整理 FFXIV 幻化套装、把装备存入收藏柜的 Dalamud 插件。</p>
 
-<p align="center"><strong>当前版本：0.1.3.0</strong></p>
+<p align="center"><strong>当前版本：0.1.3.1</strong></p>
 
 <p align="center">
   <a href="CHANGELOG.md">查看更新记录</a> · <a href="docs/ipc.md">插件联动 IPC</a> · <a href="README.en.md">English README</a>
